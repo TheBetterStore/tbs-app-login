@@ -195,6 +195,47 @@ Resources:
       FunctionName: !Ref CognitoPostConfirmationFunction
       SourceArn: !GetAtt UserPool.Arn
 
+  IdentityPool:
+    Type: AWS::Cognito::IdentityPool
+    Properties:
+      IdentityPoolName: !Sub "${AWS::StackName}-identity"
+      AllowUnauthenticatedIdentities: false
+      CognitoIdentityProviders:
+        - ClientId: !Ref UserPoolWebClient
+          ProviderName: !GetAtt UserPool.ProviderName
+
+  IdentityPoolAuthRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: cognito-identity.amazonaws.com
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "cognito-identity.amazonaws.com:aud": !Ref IdentityPool
+              "ForAnyValue:StringLike":
+                "cognito-identity.amazonaws.com:amr": authenticated
+      Policies:
+        - PolicyName: AgentCoreInvokePolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - bedrock-agentcore:InvokeAgentRuntime
+                Resource: "*"
+
+  IdentityPoolRoleAttachment:
+    Type: AWS::Cognito::IdentityPoolRoleAttachment
+    Properties:
+      IdentityPoolId: !Ref IdentityPool
+      Roles:
+        authenticated: !GetAtt IdentityPoolAuthRole.Arn
+
 Outputs:
   UserPoolId:
     Value: !Ref UserPool
@@ -213,3 +254,9 @@ Outputs:
     Description: Web ClientId
     Export:
       Name: !Sub "${AWS::StackName}:UserPoolWebClientId"
+
+  IdentityPoolId:
+    Value: !Ref IdentityPool
+    Description: Cognito Identity Pool ID
+    Export:
+      Name: !Sub "${AWS::StackName}:IdentityPoolId"
